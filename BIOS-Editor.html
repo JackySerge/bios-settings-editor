@@ -1,0 +1,660 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BIOS Editor</title>
+<style>
+:root{
+  --bg:#0b0b0c; --panel:#141416; --panel2:#1b1b1e; --line:#2a2a2e; --line2:#36363b;
+  --text:#ececee; --muted:#9a9aa2; --dim:#6c6c74; --accent:#7aa7ff; --edit:#f0b44c;
+  --bad:#ff6b6b; --good:#5fd38d; --radius:10px;
+  --mono:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:14px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column}
+button,select,input{font:inherit;color:inherit}
+.app{flex:1;display:flex;flex-direction:column;max-width:1200px;width:100%;margin:0 auto;padding:16px;gap:12px;min-height:0}
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;border:1px solid var(--line);border-radius:14px;padding:18px 20px;background:linear-gradient(120deg,#161618,#0e0e10)}
+header h1{margin:0;font-size:24px;letter-spacing:.2px}
+header p{margin:4px 0 0;color:var(--muted)}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.btn{background:var(--panel2);border:1px solid var(--line2);border-radius:var(--radius);padding:8px 14px;cursor:pointer;white-space:nowrap}
+.btn:hover{border-color:#55555c}
+.btn.primary{background:#2a4a8a;border-color:#3c63b0}
+.btn.primary:hover{background:#3256a0}
+.btn.on{background:#3a3220;border-color:var(--edit);color:var(--edit)}
+.btn:disabled{opacity:.45;cursor:default}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap}
+.toolbar input[type=search]{flex:1 1 260px;min-width:0;background:var(--panel);border:1px solid var(--line2);border-radius:var(--radius);padding:9px 12px}
+select.ctl{background:var(--panel);border:1px solid var(--line2);border-radius:var(--radius);padding:8px 10px}
+.table{flex:1;min-height:260px;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;background:var(--panel);overflow:hidden}
+.thead,.row{display:grid;grid-template-columns:minmax(0,2.4fr) 80px minmax(0,1.2fr) minmax(0,1.6fr) 34px;align-items:center;gap:12px;padding:0 14px}
+.thead{height:40px;border-bottom:1px solid var(--line);color:var(--dim);font-size:11px;letter-spacing:1.2px;text-transform:uppercase;font-weight:600}
+.scroller{flex:1;overflow-y:auto;position:relative}
+.spacer{position:relative}
+.row{position:absolute;left:0;right:0;height:48px;border-bottom:1px solid #202024;cursor:pointer}
+.row:hover{background:#18181b}
+.row.sel{background:#1a2233}
+.row.edited .name::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--edit);margin-right:7px;vertical-align:middle}
+.name,.def{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tok{font-family:var(--mono);color:var(--muted);font-size:13px}
+.def{color:var(--muted)}
+.row select,.row input{width:100%;background:var(--panel2);border:1px solid var(--line2);border-radius:8px;padding:6px 8px;min-width:0}
+.row input.bad{border-color:var(--bad)}
+.row.edited select,.row.edited input{border-color:#7a6230}
+.revert{background:none;border:0;color:var(--dim);cursor:pointer;font-size:16px;padding:4px}
+.revert:hover{color:var(--edit)}
+.none{color:var(--dim)}
+.empty{padding:40px 20px;text-align:center;color:var(--muted)}
+.drop{border:2px dashed var(--line2);border-radius:14px;padding:40px 20px;margin:20px;text-align:center;color:var(--muted)}
+.drop.over{border-color:var(--accent);color:var(--text)}
+.desc{border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:12px 16px;min-height:92px;max-height:30vh;overflow:auto}
+.desc h3{margin:0 0 4px;font-size:15px}
+.desc .help{color:#cfcfd4;margin:0 0 8px;white-space:pre-wrap}
+.meta{display:flex;flex-wrap:wrap;gap:6px 16px;color:var(--muted);font-size:12.5px}
+.meta b{color:var(--text);font-weight:500;font-family:var(--mono)}
+.opts{margin-top:8px;display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line2);border-radius:999px;padding:2px 9px;font-size:12px;color:var(--muted)}
+.chip.cur{border-color:var(--accent);color:var(--text)}
+.chip.dflt{border-style:dashed}
+footer{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:13px}
+.warn{color:var(--edit)}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line2);border-radius:14px;max-width:min(900px,calc(100vw - 32px));width:100%;padding:0}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+.dlg-h{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line)}
+.dlg-h h2{margin:0;font-size:17px}
+.dlg-b{padding:14px 18px;max-height:65vh;overflow:auto}
+.dlg-b table{width:100%;border-collapse:collapse;font-size:13px}
+.dlg-b th,.dlg-b td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.dlg-b th{color:var(--dim);font-weight:600;font-size:11px;letter-spacing:1px;text-transform:uppercase}
+.tag{font-size:11px;border-radius:6px;padding:1px 6px;border:1px solid}
+.tag.bad{color:var(--bad);border-color:var(--bad)}
+.tag.info{color:var(--muted);border-color:var(--line2)}
+.ok{color:var(--good)}
+.dlg-f{padding:12px 18px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+@media (max-width:720px){
+  .thead,.row{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 30px}
+  .thead .c-tok,.thead .c-def,.row .tok,.row .def{display:none}
+  header h1{font-size:20px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div>
+      <h1>Manual editor</h1>
+      <p id="sub">Open a SCEWIN / AMISCE export to edit any setting by name, token or value</p>
+    </div>
+    <div class="actions">
+      <button class="btn" id="openBtn">Open export…</button>
+      <button class="btn" id="verifyBtn" disabled title="Compare a fresh export against what you saved">Verify…</button>
+      <button class="btn primary" id="saveBtn" disabled>Save modified file</button>
+    </div>
+  </header>
+
+  <div class="toolbar">
+    <input type="search" id="q" placeholder="Search settings, tokens, or values" autocomplete="off">
+    <select class="ctl" id="sort">
+      <option value="name">Name A-Z</option>
+      <option value="name-desc">Name Z-A</option>
+      <option value="file">File order</option>
+      <option value="token">Token</option>
+    </select>
+    <select class="ctl" id="show">
+      <option value="all">All types</option>
+      <option value="options">Option lists</option>
+      <option value="number">Numbers</option>
+      <option value="string">Text</option>
+      <option value="nondefault">Not at BIOS default</option>
+    </select>
+    <button class="btn" id="changedBtn">Changed only</button>
+  </div>
+
+  <div class="table">
+    <div class="thead"><div>Setting</div><div class="c-tok">Token</div><div class="c-def">Default</div><div>Current value</div><div></div></div>
+    <div class="scroller" id="scroller">
+      <div class="drop" id="drop">Drop your <b>BIOSSettings.txt</b> here, or click <b>Open export…</b><br><br>
+        <span style="font-size:12px">Create it with: <code>SCEWIN_64.exe /o /s BIOSSettings.txt</code>. Nothing is uploaded; the file stays on this computer.</span></div>
+      <div class="spacer" id="spacer"></div>
+    </div>
+  </div>
+
+  <div class="desc" id="desc"><span class="none">Select a setting to see its description.</span></div>
+
+  <footer>
+    <span id="status">No file loaded</span>
+    <span>
+      <button class="btn" id="resetDefBtn" disabled title="Set every setting to its BIOS Default value">Load all BIOS defaults</button>
+      <button class="btn" id="revertAllBtn" disabled>Undo all edits</button>
+    </span>
+  </footer>
+</div>
+
+<input type="file" id="fileIn" accept=".txt,.ini,.cfg,text/plain" hidden>
+<input type="file" id="verifyIn" accept=".txt,.ini,.cfg,text/plain" hidden>
+
+<dialog id="dlg">
+  <div class="dlg-h"><h2 id="dlgTitle"></h2><button class="btn" onclick="dlg.close()">Close</button></div>
+  <div class="dlg-b" id="dlgBody"></div>
+  <div class="dlg-f" id="dlgFoot"></div>
+</dialog>
+
+<script>
+/*CORE-START*/
+// ---- Parser / writer for AMISCE (SCEWIN) script files. No DOM use here so it can be tested in Node. ----
+var BiosCore = (function () {
+  // Bytes <-> string, 1 char per byte, so the file round-trips byte for byte.
+  function bytesToText(bytes) {
+    var out = [], CH = 8192;
+    for (var i = 0; i < bytes.length; i += CH) out.push(String.fromCharCode.apply(null, bytes.subarray(i, i + CH)));
+    return out.join('');
+  }
+  function textToBytes(text) {
+    var b = new Uint8Array(text.length);
+    for (var i = 0; i < text.length; i++) b[i] = text.charCodeAt(i) & 0xFF;
+    return b;
+  }
+  // Keep each line's own terminator (files mix \r\n and \r\r\n).
+  function splitLines(text) {
+    var lines = [], re = /([^\r\n]*)(\r\n|\r|\n|$)/g, m;
+    while ((m = re.exec(text)) !== null) {
+      if (m[0] === '') break;
+      lines.push({ body: m[1], eol: m[2] });
+    }
+    return lines;
+  }
+  var KEY_RE = /^([A-Za-z][A-Za-z0-9 _]*?)\s*=(.*)$/;
+  var OPT_FIRST_RE = /^(\s*)(\*?)(\[([0-9A-Fa-f]+)\].*)$/;
+  var OPT_CONT_RE = /^([ \t]+)(\*?)(\[([0-9A-Fa-f]+)\].*)$/;
+  var COMMENT_RE = /\s*\/\/.*$/;
+
+  function optName(rest) { // rest = "[00]Name\t// comment"
+    return rest.replace(/^\[[0-9A-Fa-f]+\]/, '').replace(/\t\/\/.*$/, '').trim();
+  }
+  function parseDefault(raw) {
+    var v = raw.replace(COMMENT_RE, '').trim();
+    var m = /^\[([0-9A-Fa-f]+)\](.*)$/.exec(v);
+    if (m) return { kind: 'option', code: m[1].toUpperCase(), text: m[2].trim() };
+    m = /^<(.*)>$/.exec(v);
+    if (m) return { kind: 'value', text: m[1] };
+    m = /^"(.*)"$/.exec(v);
+    if (m) return { kind: 'string', text: m[1] };
+    return { kind: 'value', text: v };
+  }
+  function parseValue(rest) {
+    var m;
+    if ((m = /^(\s*)<([^>]*)>(.*)$/.exec(rest))) return { fmt: 'angle', lead: m[1], v: m[2], tail: m[3] };
+    if ((m = /^(\s*)"/.exec(rest))) {
+      var start = m[1].length + 1, end = rest.lastIndexOf('"');
+      if (end >= start) return { fmt: 'quote', lead: m[1], v: rest.slice(start, end), tail: rest.slice(end + 1) };
+    }
+    m = /^(\s*)(\S*)(.*)$/.exec(rest);
+    return { fmt: 'plain', lead: m[1], v: m[2], tail: m[3] };
+  }
+  // Plain values (no <>) are hexadecimal in AMISCE files; <values> are decimal.
+  function isNumeric(s, hex) { return hex ? /^\s*(0x)?[0-9a-f]+\s*$/i.test(s) : /^\s*(0x[0-9a-f]+|\d+)\s*$/i.test(s); }
+  function toBig(v, hex) { v = String(v).trim(); if (hex && !/^0x/i.test(v)) v = '0x' + v; return BigInt(v); }
+
+  function parse(text) {
+    var lines = splitLines(text);
+    var settings = [], problems = [], cur = null, inOpts = false;
+    function finish() {
+      if (!cur) return;
+      if (cur.options) {
+        cur.type = 'options';
+        cur.origSel = cur.options.findIndex(function (o) { return o.star; });
+        cur.sel = cur.origSel;
+        if (!cur.options.length) problems.push({ line: cur.line, text: 'Option list is empty: ' + cur.name });
+        else if (cur.origSel < 0) problems.push({ line: cur.line, text: 'No option marked with * (current value unknown): ' + cur.name });
+      } else if (cur.val) {
+        cur.type = cur.val.fmt === 'quote' ? 'string' : 'number';
+        cur.hex = cur.val.fmt === 'plain';
+        cur.orig = cur.val.v; cur.value = cur.val.v;
+        if (cur.type === 'number' && !isNumeric(cur.val.v, cur.hex)) problems.push({ line: cur.line, text: 'Value is not a number: ' + cur.name + ' = ' + cur.val.v });
+      } else {
+        cur.type = 'none';
+        problems.push({ line: cur.line, text: 'No Options or Value line: ' + cur.name });
+      }
+      if (cur.dflt && cur.type === 'options' && cur.dflt.kind === 'option') {
+        cur.dfltSel = cur.options.findIndex(function (o) { return o.code === cur.dflt.code; });
+      }
+      settings.push(cur); cur = null; inOpts = false;
+    }
+    for (var i = 0; i < lines.length; i++) {
+      var body = lines[i].body;
+      var km = KEY_RE.exec(body);
+      if (km) {
+        var key = km[1].trim().toLowerCase(), val = km[2];
+        if (key === 'setup question') {
+          finish();
+          cur = { id: settings.length, line: i + 1, name: val.trim(), help: '', token: '', offset: '', width: '', dflt: null, options: null, val: null, extra: {} };
+          continue;
+        }
+        if (!cur) continue; // header lines (script name, HIICrc32 ...) are kept as-is
+        inOpts = false;
+        if (key === 'help string') cur.help = val.trim();
+        else if (key === 'token') cur.token = val.replace(COMMENT_RE, '').trim().toUpperCase();
+        else if (key === 'offset') cur.offset = val.replace(COMMENT_RE, '').trim().toUpperCase();
+        else if (key === 'width') cur.width = val.replace(COMMENT_RE, '').trim().toUpperCase();
+        else if (key === 'bios default') cur.dflt = parseDefault(val);
+        else if (key === 'options') {
+          cur.options = [];
+          inOpts = true;
+          var prefix = body.slice(0, body.length - val.length);
+          var om = OPT_FIRST_RE.exec(val);
+          if (om) cur.options.push({ line: i, pre: prefix + om[1], star: om[2] === '*', rest: om[3], code: om[4].toUpperCase(), name: optName(om[3]) });
+          else if (val.trim() !== '') problems.push({ line: i + 1, text: 'Could not read option: ' + body });
+        } else if (key === 'value') {
+          var p = parseValue(val);
+          p.line = i; p.prefix = body.slice(0, body.length - val.length);
+          cur.val = p;
+        } else cur.extra[km[1].trim()] = val.trim(); // unknown key: kept untouched in the file
+        continue;
+      }
+      if (cur && inOpts) {
+        var cm = OPT_CONT_RE.exec(body);
+        if (cm) { cur.options.push({ line: i, pre: cm[1], star: cm[2] === '*', rest: cm[3], code: cm[4].toUpperCase(), name: optName(cm[3]) }); continue; }
+      }
+      if (body.trim() === '') { continue; }
+      if (body.trim().indexOf('//') === 0) continue;
+      if (cur) problems.push({ line: i + 1, text: 'Unrecognised line: ' + body });
+    }
+    finish();
+    return { lines: lines, settings: settings, problems: problems };
+  }
+
+  // Current value as display text / comparable key
+  function currentText(s) {
+    if (s.type === 'options') return s.sel >= 0 ? s.options[s.sel].name : '(none)';
+    if (s.type === 'number' || s.type === 'string') return s.value;
+    return '';
+  }
+  function currentKey(s) {
+    if (s.type === 'options') return s.sel >= 0 ? s.options[s.sel].code : '';
+    if (s.type === 'number') return normNum(s.value, s.hex);
+    if (s.type === 'string') return s.value;
+    return '';
+  }
+  function normNum(v, hex) {
+    try { return toBig(v, hex).toString(); } catch (e) { return String(v).trim(); }
+  }
+  function defaultText(s) {
+    if (!s.dflt) return '';
+    if (s.type === 'options' && s.dfltSel >= 0) return s.options[s.dfltSel].name;
+    return s.dflt.text;
+  }
+  function isEdited(s) {
+    if (s.type === 'options') return s.sel !== s.origSel;
+    if (s.type === 'number') return normNum(s.value, s.hex) !== normNum(s.orig, s.hex);
+    if (s.type === 'string') return s.value !== s.orig;
+    return false;
+  }
+  function atDefault(s) {
+    if (!s.dflt) return true;
+    if (s.type === 'options') return s.dfltSel === undefined || s.dfltSel < 0 || s.sel === s.dfltSel;
+    if (s.type === 'number') return normNum(s.value, s.hex) === normNum(s.dflt.text, s.hex);
+    if (s.type === 'string') return s.value === s.dflt.text;
+    return true;
+  }
+  function setToDefault(s) {
+    if (!s.dflt) return false;
+    if (s.type === 'options') { if (s.dfltSel >= 0) { s.sel = s.dfltSel; return true; } return false; }
+    if (s.type === 'number' && isNumeric(s.dflt.text, s.hex)) { s.value = s.dflt.text.trim(); return true; }
+    if (s.type === 'string') { s.value = s.dflt.text; return true; }
+    return false;
+  }
+  // Max value that fits in Width bytes (Width is hex in AMISCE files)
+  function maxForWidth(s) {
+    var w = parseInt(s.width, 16);
+    if (!(w > 0) || w > 16) return null;
+    return (BigInt(1) << BigInt(8 * w)) - BigInt(1);
+  }
+  function checkNumber(s, v) {
+    if (!isNumeric(v, s.hex)) return s.hex ? 'Not a hex number' : 'Not a number';
+    var max = maxForWidth(s);
+    if (max !== null && toBig(v, s.hex) > max) return 'Larger than the field can hold (max ' + fmtNum(s, max) + ')';
+    return '';
+  }
+
+  function fmtNum(s, big) { return s.hex ? big.toString(16).toUpperCase() : big.toString(); }
+  // Normalise what the user typed to the file's own style (hex without 0x for plain values)
+  function cleanNumber(s, v) {
+    v = v.trim();
+    if (s.hex) return v.replace(/^0x/i, '').toUpperCase();
+    return /^0x/i.test(v) ? BigInt(v).toString() : v;
+  }
+  // Build the output text: only the starred option lines / Value lines of edited settings change.
+  function serialize(doc) {
+    var bodies = doc.lines.map(function (l) { return l.body; });
+    doc.settings.forEach(function (s) {
+      if (!isEdited(s)) return;
+      if (s.type === 'options') {
+        s.options.forEach(function (o, k) { bodies[o.line] = o.pre + (k === s.sel ? '*' : '') + o.rest; });
+      } else if (s.type === 'number' || s.type === 'string') {
+        var v = s.val, nv = s.type === 'number' ? cleanNumber(s, s.value) : s.value;
+        var wrapped = v.fmt === 'angle' ? '<' + nv + '>' : v.fmt === 'quote' ? '"' + nv + '"' : nv;
+        bodies[v.line] = v.prefix + v.lead + wrapped + v.tail;
+      }
+    });
+    var out = [];
+    for (var i = 0; i < bodies.length; i++) out.push(bodies[i], doc.lines[i].eol);
+    return out.join('');
+  }
+
+  function keyOf(s) { return s.token ? 'T:' + s.token : 'N:' + s.name + '|' + s.offset; }
+
+  // Compare a fresh export (doc b) against the expected state (doc a, current edits).
+  function compare(a, b) {
+    var map = new Map();
+    b.settings.forEach(function (s) { map.set(keyOf(s), s); });
+    var diffs = [], missing = [], seen = new Set();
+    a.settings.forEach(function (s) {
+      var k = keyOf(s), t = map.get(k);
+      seen.add(k);
+      if (!t) { missing.push(s); return; }
+      if (s.type !== t.type) { diffs.push({ s: s, t: t, expected: currentText(s), actual: currentText(t), edited: isEdited(s) }); return; }
+      if (currentKey(s) !== currentKey(t)) diffs.push({ s: s, t: t, expected: currentText(s), actual: currentText(t), edited: isEdited(s) });
+    });
+    var added = b.settings.filter(function (s) { return !seen.has(keyOf(s)); });
+    return { diffs: diffs, missing: missing, added: added };
+  }
+
+  return { bytesToText: bytesToText, textToBytes: textToBytes, parse: parse, serialize: serialize, compare: compare,
+    currentText: currentText, defaultText: defaultText, isEdited: isEdited, atDefault: atDefault, setToDefault: setToDefault,
+    checkNumber: checkNumber, maxForWidth: maxForWidth, isNumeric: isNumeric, fmtNum: fmtNum };
+})();
+if (typeof module !== 'undefined') module.exports = BiosCore;
+/*CORE-END*/
+
+// ---------------- UI ----------------
+var C = BiosCore;
+var doc = null, fileName = 'BIOSSettings.txt', view = [], selId = -1, changedOnly = false, savedOnce = false;
+var ROW_H = 48;
+var $ = function (id) { return document.getElementById(id); };
+var scroller = $('scroller'), spacer = $('spacer'), dlg = $('dlg');
+
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+function readFile(file) {
+  return file.arrayBuffer().then(function (buf) { return C.bytesToText(new Uint8Array(buf)); });
+}
+
+function loadFile(file) {
+  readFile(file).then(function (text) {
+    var d = C.parse(text);
+    if (!d.settings.length) { alert('No "Setup Question" entries found. Is this a SCEWIN / AMISCE export?'); return; }
+    doc = d; fileName = file.name; selId = -1; savedOnce = false;
+    $('drop').style.display = 'none';
+    ['saveBtn', 'verifyBtn', 'resetDefBtn', 'revertAllBtn'].forEach(function (id) { $(id).disabled = false; });
+    $('sub').textContent = file.name + ' · search any setting by name, token or value';
+    rebuild();
+    if (d.problems.length) showProblems();
+  });
+}
+
+function showProblems() {
+  var rows = doc.problems.slice(0, 300).map(function (p) { return '<tr><td>' + p.line + '</td><td>' + esc(p.text) + '</td></tr>'; }).join('');
+  openDlg('Read ' + doc.settings.length + ' settings · ' + doc.problems.length + ' note(s)',
+    '<p class="muted">These lines were kept unchanged in the file. Settings listed here may be shown without a value.</p><table><tr><th>Line</th><th>Note</th></tr>' + rows + '</table>', '');
+}
+
+function matches(s, q) {
+  if (!q) return true;
+  if (s.name.toLowerCase().indexOf(q) >= 0) return true;
+  if (s.token.toLowerCase() === q || ('0x' + s.token.toLowerCase()) === q || s.token.toLowerCase().indexOf(q) === 0) return true;
+  if (C.currentText(s).toLowerCase().indexOf(q) >= 0) return true;
+  if (s.help.toLowerCase().indexOf(q) >= 0) return true;
+  if (s.type === 'options' && s.options.some(function (o) { return o.name.toLowerCase().indexOf(q) >= 0; })) return true;
+  return false;
+}
+
+function rebuild(keepScroll) {
+  if (!doc) return;
+  var q = $('q').value.trim().toLowerCase(), show = $('show').value, sort = $('sort').value;
+  view = doc.settings.filter(function (s) {
+    if (changedOnly && !C.isEdited(s)) return false;
+    if (show === 'options' && s.type !== 'options') return false;
+    if (show === 'number' && s.type !== 'number') return false;
+    if (show === 'string' && s.type !== 'string') return false;
+    if (show === 'nondefault' && C.atDefault(s)) return false;
+    return matches(s, q);
+  });
+  var coll = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+  if (sort === 'name') view.sort(function (a, b) { return coll.compare(a.name, b.name) || a.id - b.id; });
+  else if (sort === 'name-desc') view.sort(function (a, b) { return coll.compare(b.name, a.name) || a.id - b.id; });
+  else if (sort === 'token') view.sort(function (a, b) { return parseInt(a.token, 16) - parseInt(b.token, 16) || a.id - b.id; });
+  spacer.style.height = (view.length * ROW_H) + 'px';
+  if (!keepScroll) scroller.scrollTop = 0;
+  lastRange = '';
+  renderRows();
+  updateStatus();
+}
+
+var lastRange = '';
+function renderRows() {
+  if (!doc) return;
+  var top = scroller.scrollTop, h = scroller.clientHeight;
+  var first = Math.max(0, Math.floor(top / ROW_H) - 8), last = Math.min(view.length, Math.ceil((top + h) / ROW_H) + 8);
+  var key = first + ':' + last;
+  if (key === lastRange) return;
+  lastRange = key;
+  var frag = document.createDocumentFragment();
+  if (!view.length) {
+    var e = document.createElement('div'); e.className = 'empty'; e.textContent = 'No settings match.';
+    frag.appendChild(e);
+  }
+  for (var i = first; i < last; i++) frag.appendChild(makeRow(view[i], i));
+  spacer.replaceChildren(frag);
+}
+
+function makeRow(s, i) {
+  var r = document.createElement('div');
+  r.className = 'row' + (s.id === selId ? ' sel' : '') + (C.isEdited(s) ? ' edited' : '');
+  r.style.top = (i * ROW_H) + 'px';
+  r.dataset.id = s.id;
+  r.innerHTML = '<div class="name" title="' + esc(s.name) + '">' + (s.name ? esc(s.name) : '<span class="none">(no name)</span>') + '</div>' +
+    '<div class="tok">' + esc(s.token) + '</div>' +
+    '<div class="def" title="' + esc(C.defaultText(s)) + '">' + (s.dflt ? esc(C.defaultText(s)) || '<span class="none">""</span>' : '<span class="none">-</span>') + '</div>' +
+    '<div class="cur"></div><div></div>';
+  var cell = r.children[3];
+  if (s.type === 'options' && s.options.length) {
+    var sel = document.createElement('select');
+    if (s.sel < 0) sel.appendChild(new Option('(not set)', '-1'));
+    s.options.forEach(function (o, k) { sel.appendChild(new Option(o.name + '  [' + o.code + ']', String(k))); });
+    sel.value = String(s.sel);
+    sel.onchange = function () { s.sel = +sel.value; changed(s); };
+    cell.appendChild(sel);
+  } else if (s.type === 'number' || s.type === 'string') {
+    var inp = document.createElement('input');
+    inp.value = s.value; inp.spellcheck = false;
+    if (s.type === 'number') { var mx = C.maxForWidth(s); inp.placeholder = s.hex ? 'hex' : 'number'; inp.title = (s.hex ? 'Hexadecimal' : 'Decimal') + (mx !== null ? ', 0 – ' + C.fmtNum(s, mx) : ''); }
+    else inp.placeholder = '(empty text)';
+    inp.oninput = function () {
+      if (s.type === 'number') {
+        var err = C.checkNumber(s, inp.value);
+        inp.classList.toggle('bad', !!err); inp.title = err;
+        if (C.isNumeric(inp.value, s.hex)) { s.value = inp.value.trim(); changed(s, true); }
+      } else {
+        var badCh = /[^\x00-\xFF]/.test(inp.value);
+        inp.classList.toggle('bad', badCh); inp.title = badCh ? 'Only Latin-1 characters can be written to the file' : '';
+        if (!badCh) { s.value = inp.value; changed(s, true); }
+      }
+    };
+    inp.onblur = function () { if (!inp.classList.contains('bad')) inp.value = s.value; };
+    cell.appendChild(inp);
+  } else {
+    cell.innerHTML = '<span class="none">-</span>';
+  }
+  if (C.isEdited(s)) {
+    var b = document.createElement('button'); b.className = 'revert'; b.title = 'Undo edit'; b.textContent = '↺';
+    b.onclick = function (ev) { ev.stopPropagation(); revert(s); };
+    r.children[4].appendChild(b);
+  }
+  r.onclick = function (ev) { if (ev.target.tagName !== 'SELECT' && ev.target.tagName !== 'INPUT') select(s.id); else if (selId !== s.id) select(s.id, true); };
+  return r;
+}
+
+function revert(s) {
+  if (s.type === 'options') s.sel = s.origSel; else s.value = s.orig;
+  changed(s);
+}
+
+function changed(s, typing) {
+  // Refresh the row in place (don't rebuild the list while the user is typing)
+  var r = spacer.querySelector('.row[data-id="' + s.id + '"]');
+  if (r) {
+    var ed = C.isEdited(s);
+    r.classList.toggle('edited', ed);
+    if (!typing) { var nr = makeRow(s, Math.round(parseFloat(r.style.top) / ROW_H)); r.replaceWith(nr); }
+    else {
+      var slot = r.children[4];
+      if (ed && !slot.firstChild) { var b = document.createElement('button'); b.className = 'revert'; b.textContent = '↺'; b.title = 'Undo edit'; b.onclick = function (ev) { ev.stopPropagation(); revert(s); }; slot.appendChild(b); }
+      if (!ed) slot.replaceChildren();
+    }
+  }
+  if (s.id === selId) renderDesc();
+  updateStatus();
+}
+
+function select(id, quiet) {
+  selId = id;
+  spacer.querySelectorAll('.row').forEach(function (r) { r.classList.toggle('sel', +r.dataset.id === id); });
+  renderDesc();
+}
+
+function renderDesc() {
+  var s = doc && doc.settings[selId];
+  if (!s) { $('desc').innerHTML = '<span class="none">Select a setting to see its description.</span>'; return; }
+  var typeName = { options: 'Option list', number: 'Number', string: 'Text', none: 'No value' }[s.type];
+  var h = '<h3>' + esc(s.name || '(no name)') + '</h3>';
+  h += '<p class="help">' + (s.help ? esc(s.help) : '<span class="none">No help text in the export.</span>') + '</p>';
+  h += '<div class="meta"><span>Token <b>' + esc(s.token) + '</b></span><span>Offset <b>' + esc(s.offset) + '</b></span><span>Width <b>' + esc(s.width) + '</b></span>' +
+    '<span>Type <b>' + typeName + '</b></span><span>Default <b>' + esc(s.dflt ? C.defaultText(s) : '-') + '</b></span>' +
+    '<span>In file <b>' + esc(s.type === 'options' ? (s.origSel >= 0 ? s.options[s.origSel].name : '(none)') : (s.orig || '')) + '</b></span>' +
+    '<span>Line <b>' + s.line + '</b></span>';
+  if (s.type === 'number') { var mx = C.maxForWidth(s); h += '<span>Format <b>' + (s.hex ? 'hex' : 'decimal') + '</b></span>'; if (mx !== null) h += '<span>Range <b>0 – ' + C.fmtNum(s, mx) + '</b></span>'; }
+  Object.keys(s.extra).forEach(function (k) { h += '<span>' + esc(k) + ' <b>' + esc(s.extra[k]) + '</b></span>'; });
+  h += '</div>';
+  if (s.type === 'options' && s.options.length) {
+    h += '<div class="opts">' + s.options.map(function (o, k) {
+      return '<span class="chip' + (k === s.sel ? ' cur' : '') + (k === s.dfltSel ? ' dflt' : '') + '" title="' + (k === s.dfltSel ? 'BIOS default' : '') + '">[' + o.code + '] ' + esc(o.name) + '</span>';
+    }).join('') + '</div>';
+  }
+  if (s.dflt && !C.atDefault(s)) h += '<div style="margin-top:8px"><button class="btn" id="toDef">Set to BIOS default</button></div>';
+  $('desc').innerHTML = h;
+  var td = $('toDef'); if (td) td.onclick = function () { C.setToDefault(s); changed(s); };
+}
+
+function editedList() { return doc ? doc.settings.filter(C.isEdited) : []; }
+
+function updateStatus() {
+  if (!doc) return;
+  var n = editedList().length;
+  $('status').innerHTML = doc.settings.length.toLocaleString() + ' settings · showing ' + view.length.toLocaleString() +
+    (n ? ' · <span class="warn">' + n + ' edited</span>' : ' · no edits') + (doc.problems.length ? ' · <a href="#" id="probLink" style="color:inherit">' + doc.problems.length + ' note(s)</a>' : '');
+  var pl = $('probLink'); if (pl) pl.onclick = function (e) { e.preventDefault(); showProblems(); };
+  $('saveBtn').textContent = n ? 'Save modified file (' + n + ')' : 'Save modified file';
+}
+
+function outName() {
+  var base = fileName.replace(/\.[^.]*$/, ''), ext = (fileName.match(/\.[^.]*$/) || ['.txt'])[0];
+  return base.replace(/_modified$/, '') + '_modified' + ext;
+}
+
+function save() {
+  var list = editedList();
+  var go = function () {
+    var bytes = C.textToBytes(C.serialize(doc));
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+    a.download = outName();
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+    savedOnce = true;
+    openDlg('Saved ' + outName(),
+      '<p>' + list.length + ' setting(s) changed. Your original file was not touched.</p>' +
+      '<p>To apply it, run in an administrator command prompt (in the SCEWIN folder):</p>' +
+      '<pre style="background:#0d0d0f;padding:10px;border-radius:8px;overflow:auto">SCEWIN_64.exe /i /s ' + esc(outName()) + '</pre>' +
+      '<p>Reboot, export again (<code>SCEWIN_64.exe /o /s new.txt</code>), then click <b>Verify…</b> and pick the new export to check every change took effect.</p>', '');
+  };
+  if (!list.length) {
+    openDlg('No edits yet', '<p>You have not changed any setting. Save an identical copy anyway?</p>',
+      '<button class="btn" onclick="dlg.close()">Cancel</button><button class="btn primary" id="saveAnyway">Save copy</button>');
+    $('saveAnyway').onclick = function () { dlg.close(); go(); };
+    return;
+  }
+  var rows = list.map(function (s) {
+    var from = s.type === 'options' ? (s.origSel >= 0 ? s.options[s.origSel].name : '(none)') : s.orig;
+    return '<tr><td>' + esc(s.name) + '</td><td class="tok">' + esc(s.token) + '</td><td>' + esc(from) + '</td><td><b>' + esc(C.currentText(s)) + '</b></td></tr>';
+  }).join('');
+  openDlg('Save ' + list.length + ' change(s)', '<table><tr><th>Setting</th><th>Token</th><th>Was</th><th>Now</th></tr>' + rows + '</table>',
+    '<button class="btn" onclick="dlg.close()">Cancel</button><button class="btn primary" id="saveGo">Download ' + esc(outName()) + '</button>');
+  $('saveGo').onclick = function () { dlg.close(); go(); };
+}
+
+function verify(file) {
+  readFile(file).then(function (text) {
+    var b = C.parse(text);
+    if (!b.settings.length) { alert('That file has no settings.'); return; }
+    var r = C.compare(doc, b);
+    var edited = editedList();
+    var failed = r.diffs.filter(function (d) { return d.edited; });
+    var other = r.diffs.filter(function (d) { return !d.edited; });
+    var okCount = edited.length - failed.length - edited.filter(function (s) { return r.missing.indexOf(s) >= 0; }).length;
+    var h = '<p>Compared <b>' + esc(file.name) + '</b> (' + b.settings.length + ' settings) with the values in this editor.</p>';
+    if (!r.diffs.length && !r.missing.length) h += '<p class="ok"><b>Everything matches.</b> All ' + doc.settings.length + ' settings are as expected' + (edited.length ? ', including your ' + edited.length + ' edit(s).' : '.') + '</p>';
+    else {
+      if (edited.length) h += '<p>' + (failed.length ? '<span class="tag bad">' + failed.length + ' of your edits did not apply</span> ' : '') + '<span class="' + (okCount ? 'ok' : 'none') + '">' + okCount + ' of ' + edited.length + ' edit(s) applied</span></p>';
+      h += '<table><tr><th>Setting</th><th>Token</th><th>Expected</th><th>In new export</th><th></th></tr>';
+      failed.concat(other).forEach(function (d) {
+        h += '<tr><td>' + esc(d.s.name) + '</td><td class="tok">' + esc(d.s.token) + '</td><td>' + esc(d.expected) + '</td><td><b>' + esc(d.actual) + '</b></td><td>' +
+          (d.edited ? '<span class="tag bad">your edit</span>' : '<span class="tag info">other</span>') + '</td></tr>';
+      });
+      r.missing.forEach(function (s) { h += '<tr><td>' + esc(s.name) + '</td><td class="tok">' + esc(s.token) + '</td><td>' + esc(C.currentText(s)) + '</td><td class="none">missing</td><td><span class="tag info">missing</span></td></tr>'; });
+      h += '</table>';
+    }
+    if (r.added.length) h += '<p class="none">' + r.added.length + ' setting(s) exist only in the new export.</p>';
+    openDlg('Verify result', h, '<button class="btn" id="useNew">Open new export in editor</button><button class="btn primary" onclick="dlg.close()">Done</button>');
+    $('useNew').onclick = function () { dlg.close(); loadFile(file); };
+  });
+}
+
+function openDlg(title, body, foot) {
+  $('dlgTitle').textContent = title; $('dlgBody').innerHTML = body; $('dlgFoot').innerHTML = foot || '';
+  $('dlgFoot').style.display = foot ? '' : 'none';
+  if (!dlg.open) dlg.showModal();
+}
+
+// Wiring
+$('openBtn').onclick = function () { $('fileIn').click(); };
+$('drop').onclick = function () { $('fileIn').click(); };
+$('fileIn').onchange = function () { if (this.files[0]) loadFile(this.files[0]); this.value = ''; };
+$('verifyBtn').onclick = function () { $('verifyIn').click(); };
+$('verifyIn').onchange = function () { if (this.files[0]) verify(this.files[0]); this.value = ''; };
+$('saveBtn').onclick = save;
+$('q').oninput = function () { rebuild(); };
+$('sort').onchange = function () { rebuild(); };
+$('show').onchange = function () { rebuild(); };
+$('changedBtn').onclick = function () { changedOnly = !changedOnly; this.classList.toggle('on', changedOnly); rebuild(); };
+$('revertAllBtn').onclick = function () { editedList().forEach(function (s) { if (s.type === 'options') s.sel = s.origSel; else s.value = s.orig; }); rebuild(true); renderDesc(); };
+$('resetDefBtn').onclick = function () {
+  var n = 0; doc.settings.forEach(function (s) { if (!C.atDefault(s) && C.setToDefault(s)) n++; });
+  rebuild(true); renderDesc();
+  openDlg('BIOS defaults loaded', '<p>' + n + ' setting(s) were set to their BIOS Default value. Use <b>Changed only</b> to review them, or <b>Undo all edits</b> to go back.</p>', '');
+};
+scroller.addEventListener('scroll', function () { requestAnimationFrame(renderRows); });
+window.addEventListener('resize', function () { lastRange = ''; renderRows(); });
+['dragover', 'dragenter'].forEach(function (ev) { document.addEventListener(ev, function (e) { e.preventDefault(); $('drop').classList.add('over'); }); });
+document.addEventListener('dragleave', function (e) { if (!e.relatedTarget) $('drop').classList.remove('over'); });
+document.addEventListener('drop', function (e) { e.preventDefault(); $('drop').classList.remove('over'); var f = e.dataTransfer.files[0]; if (f) loadFile(f); });
+window.addEventListener('beforeunload', function (e) { if (editedList().length && !savedOnce) { e.preventDefault(); e.returnValue = ''; } });
+document.addEventListener('keydown', function (e) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && doc) { e.preventDefault(); $('q').focus(); $('q').select(); }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && doc) { e.preventDefault(); save(); }
+});
+</script>
+</body>
+</html>
