@@ -16,8 +16,5 @@ A universal editor for AMI BIOS settings exported with SCEWIN / AMISCE. One HTML
 - Only the `*` marker or the `Value` of edited settings changes. Everything else, including line endings and the HIICrc32 header, is kept byte for byte.
 - A number larger than the field's Width is allowed but outlined in red, because SCEWIN will reject it.
 
-## Test
-`node test/test-parser.js path/to/BIOSSettings.txt`
-
 ## License
 MIT. See [LICENSE](LICENSE).

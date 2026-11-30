@@ -1,3 +1,0 @@
-# Never commit real BIOS exports (they contain board settings)
-*.txt
-!requirements.txt
