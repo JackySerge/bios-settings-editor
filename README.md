@@ -18,3 +18,6 @@ A universal editor for AMI BIOS settings exported with SCEWIN / AMISCE. One HTML
 
 ## Test
 `node test/test-parser.js path/to/BIOSSettings.txt`
+
+## License
+MIT. See [LICENSE](LICENSE).
